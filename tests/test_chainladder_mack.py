@@ -72,3 +72,26 @@ def test_deterministic_triangle_has_zero_mack_se():
     result = mack(Triangle(data))
     np.testing.assert_allclose(result.chain_ladder.factors, pattern[1:] / pattern[:-1])
     assert result.total_se == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("value", [0.0, -1.0])
+def test_mack_rejects_nonpositive_cumulative_claims_in_youngest_origin(value):
+    data = [[100, 150, 175, 190], [110, 170, 195, np.nan],
+            [120, 180, np.nan, np.nan], [value, np.nan, np.nan, np.nan]]
+    with pytest.raises(ValueError, match="strictly positive observed cumulative"):
+        mack(Triangle(data))
+
+
+def test_mack_allows_negative_increments_with_positive_cumulative_claims():
+    data = [[100, 150, 140, 145], [110, 160, 155, np.nan],
+            [120, 170, np.nan, np.nan], [130, np.nan, np.nan, np.nan]]
+    result = mack(Triangle(data))
+    assert np.all(np.isfinite(result.se))
+    assert np.isfinite(result.total_se)
+
+
+def test_total_cv_is_undefined_for_zero_total_reserve():
+    result = mack(Triangle([[100, 150, 175], [110, 160, 180], [120, 170, 190]]))
+    assert result.total_reserve == 0
+    assert result.total_se == 0
+    assert np.isnan(result.total_cv)

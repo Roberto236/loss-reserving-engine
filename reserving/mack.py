@@ -43,6 +43,11 @@ def mack_sigma2(triangle: Triangle, factors: np.ndarray) -> np.ndarray:
     """
     c = triangle.cumulative
     n_steps = triangle.n_dev - 1
+    if np.any(c[triangle.observed_mask] <= 0):
+        raise ValueError("Mack standard errors require strictly positive observed cumulative claims")
+    factors = np.asarray(factors, dtype=float)
+    if factors.shape != (n_steps,) or not np.all(np.isfinite(factors)) or np.any(factors <= 0):
+        raise ValueError("Mack development factors must be positive and finite, one per step")
     sigma2 = np.full(n_steps, np.nan)
     for k in range(n_steps):
         rows = ~np.isnan(c[:, k + 1])
@@ -107,7 +112,7 @@ class MackResult:
 
     @property
     def total_cv(self) -> float:
-        return self.total_se / self.total_reserve
+        return self.total_se / self.total_reserve if self.total_reserve != 0 else float("nan")
 
 
 def mack(triangle: Triangle) -> MackResult:
@@ -115,7 +120,8 @@ def mack(triangle: Triangle) -> MackResult:
 
     A tail factor is not supported here: Mack's formula covers only the
     estimated development steps, and tail uncertainty needs a model of its
-    own (see the roadmap).
+    own (see the roadmap). Observed cumulative claims must be strictly
+    positive; negative incremental claims are allowed if this still holds.
     """
     cl = chain_ladder(triangle)
     f = cl.factors

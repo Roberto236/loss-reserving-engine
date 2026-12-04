@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "loss-reserving-engine"
 version = "0.1.0"
-description = "Offline stochastic claims-reserving engine for property-casualty loss triangles"
+description = "Loss triangles, chain ladder reserves and Mack standard errors"
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.9"

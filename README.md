@@ -1,105 +1,113 @@
 # loss-reserving-engine
 
-An offline Python engine for property-casualty claims reserving on loss
-development triangles. It runs on a plain desktop with Python 3.9+ and numpy;
-no internet access or GPU is needed.
+This is a Python toolkit for property and casualty loss development triangles.
+It starts with the triangle itself, then calculates chain ladder reserves and
+Mack standard errors. A synthetic data generator keeps the unobserved future
+alongside each triangle, so later prediction methods can be checked against
+claims that actually emerge.
 
-This is version 0.1.0, the foundation. It currently provides:
+Version 0.1.0 contains those basics. Bootstrap prediction intervals, Bayesian
+reserving and fitted tails are planned work.
 
-- `Triangle`: an origin x development data model with cumulative and
-  incremental views, the latest diagonal, calendar-year diagonals and totals,
-  checks that the data has an upper-left shape, wide-format CSV load/save, and
-  text printing.
-- A deterministic chain ladder: volume-weighted age-to-age factors, an optional
-  tail factor that you supply as a number, ultimates and reserves.
-- Mack (1993) distribution-free standard errors for each origin year and for
-  the total. This includes Mack's extrapolation of the last `sigma^2` and a
-  split into process and parameter error.
-- The Taylor-Ashe (1983) triangle as a bundled dataset.
-- A seeded synthetic triangle generator. It draws over-dispersed Poisson or
-  lognormal incrementals from a known development pattern, and it returns the
-  true future claims along with the observed triangle.
+## Getting started
 
-## Install
+The runtime needs Python 3.9+ and numpy. From this directory, install the
+package and pytest with:
 
 ```bash
-pip install -e .          # or: pip install -r requirements.txt
+python -m pip install -e '.[test]'
 ```
 
-The runtime needs only numpy. To run the tests you also need pytest.
-
-## Usage
+`requirements.txt` also lists the dependencies. Once installed, the code runs
+offline on a CPU.
 
 ```python
 from reserving import Triangle, chain_ladder, mack, taylor_ashe, generate_triangle
 
-tri = taylor_ashe()                 # or Triangle.from_csv("my_triangle.csv")
-print(tri)                          # cumulative text table
-tri.incremental                     # numpy array, NaN where unobserved
-tri.calendar_diagonal(9)            # incremental claims paid in calendar period 9
+tri = taylor_ashe()  # or Triangle.from_csv("my_triangle.csv")
+print(tri)
+increments = tri.incremental
+calendar_claims = tri.calendar_diagonal(9)  # zero-based calendar period
 
-cl = chain_ladder(tri, tail=1.0)    # tail is a number you supply
-cl.factors, cl.ultimate, cl.reserve, cl.total_reserve
+cl = chain_ladder(tri, tail=1.0)
+print(cl.factors, cl.ultimate, cl.reserve, cl.total_reserve)
 
-m = mack(tri)
-m.se, m.total_se, m.cv
+result = mack(tri)
+print(result.se, result.total_se, result.cv)
 
 sim = generate_triangle(n=10, process="odp", phi=1000, seed=1)
-sim.observed            # Triangle of the past
-sim.true_reserve        # the claims that actually emerged in the future, per origin
+print(sim.observed)
+print(sim.true_reserve)  # realized future claims, one value per origin
 ```
 
-Command line:
+From the command line:
 
 ```bash
-python -m reserving --reference-check             # Taylor-Ashe chain ladder / Mack table
-python -m reserving --csv tri.csv [--incremental] # analyse your own triangle
+python -m reserving --reference-check
+python -m reserving --csv tri.csv
+python -m reserving --csv incremental_tri.csv --incremental
 ```
 
-CSV layout: a header row `origin,<dev labels...>`, then one row per origin.
-Unobserved cells are left empty.
+A CSV has a header `origin,<development labels...>` and one row per origin.
+Leave unobserved cells empty. Observations must start in the first development
+column without gaps, and later origins cannot have more observed periods than
+earlier ones. Rectangular triangles are allowed.
 
-`mack()` does not accept a tail factor. Mack's formula only covers the
-development steps that were estimated from the data, so tail uncertainty is
-left to the roadmap.
+## What works now
 
-## Correctness check
+`Triangle` provides cumulative and incremental copies, latest observed values,
+calendar diagonals and totals, CSV input/output and a text table. Chain ladder
+estimates volume-weighted age-to-age factors and projects ultimates and
+reserves. You can supply a numeric tail factor; `1.0` means no tail.
 
-`python -m reserving --reference-check` reproduces the results Mack (1993) published for
-the Taylor-Ashe triangle:
+`mack()` adds per-origin and total standard errors, split into process and
+parameter error. The total includes covariance from shared factor estimates.
+It uses Mack's extrapolation when the final variance parameter has only one
+observed link ratio; that requires two preceding development steps.
 
-| quantity             | computed        | published  |
-|----------------------|-----------------|------------|
-| total reserve        | 18,680,855.61   | 18,680,856 |
-| total Mack std error | 2,447,094.86    | 2,447,095  |
+Mack calculations require strictly positive observed cumulative claims.
+Negative increments are allowed when cumulative claims remain positive.
+Invalid input raises a clear error. A coefficient of variation is undefined
+(`NaN`) when its reserve is zero. `mack()` does not accept a tail factor,
+since uncertainty beyond the estimated development steps needs its own model.
 
-The per-origin reserves and standard errors also match the published figures
-to the nearest unit, from 75,535 for origin 2 to 1,363,155 for origin 10. The
-command exits with a non-zero status if either total differs by more than 0.5.
+The generator draws independent over-dispersed Poisson or lognormal
+increments from a known pattern. It returns both realized and expected future
+reserves. It does not generate negative increments, and it does not yet
+construct prediction intervals.
 
-Run the tests with:
+## Checking the results
 
 ```bash
 python -m pytest
+python -m reserving --reference-check
 ```
 
-## Roadmap
+The reference check uses the bundled Taylor-Ashe triangle and these published
+Mack totals:
 
-These are not implemented yet:
+| Quantity | Computed | Published |
+|---|---:|---:|
+| Total reserve | 18,680,855.61 | 18,680,856 |
+| Total Mack standard error | 2,447,094.86 | 2,447,095 |
 
-1. **ODP bootstrap** (England & Verrall) of the predictive distribution of
-   reserves. It needs explicit handling of negative incremental claims, which
-   break the standard residual bootstrap.
-2. **Bayesian cross-classified model** with origin, development and
-   calendar-year effects, fit with a self-written MCMC sampler. Target: with
-   flat priors, the posterior mean reserve should land within 1% of the chain
-   ladder reserve.
-3. **Tail-factor estimation** by fitting curves to the age-to-age factors (for
-   example exponential decay or inverse power), together with tail uncertainty
-   in the standard errors.
-4. **Coverage study**: 500 synthetic triangles, checking that the 90%
-   predictive intervals for outstanding claims contain the true value between
-   85% and 95% of the time.
+The command fails if either total differs by more than half a unit. The tests
+also check the per-origin figures, covariance contribution, deterministic
+cases, CSV round trips and synthetic data.
+
+## Work still to do
+
+1. An ODP residual bootstrap with a documented treatment of negative claims.
+2. A Bayesian model with origin, development and calendar effects, fitted
+   with MCMC. Calendar effects need identifying constraints and proper priors.
+   I'll first check the no-calendar Poisson fit against chain ladder; the
+   Bayesian posterior mean will be assessed separately. The connection to
+   chain ladder concerns a particular model and fitting method, as discussed
+   by [England and Verrall (2002)](https://doi.org/10.1017/S1357321700003809).
+3. Tail fitting, for example exponential decay or inverse power, with tail
+   uncertainty included in the reserve distribution.
+4. A 500-triangle coverage study, targeting 85% to 95% coverage for nominal
+   90% predictive intervals and reporting simulation uncertainty by scenario.
 
 ## References
 

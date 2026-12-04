@@ -119,7 +119,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.reference_check:
         return reference_check()
-    return analyse_csv(args.csv, args.incremental)
+    try:
+        return analyse_csv(args.csv, args.incremental)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":  # pragma: no cover

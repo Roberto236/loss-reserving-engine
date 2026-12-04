@@ -51,3 +51,10 @@ def test_chain_ladder_roughly_unbiased_on_low_noise_data():
     sim = generate_triangle(n=10, process="lognormal", sigma=0.01, seed=7)
     cl = chain_ladder(sim.observed)
     assert cl.total_reserve == pytest.approx(sim.expected_reserve.sum(), rel=0.02)
+
+
+@pytest.mark.parametrize("options", [{"pattern": [np.nan] * 10}, {"ultimate": np.inf},
+                                    {"phi": np.inf}, {"process": "lognormal", "sigma": np.nan}])
+def test_nonfinite_generator_inputs_are_rejected(options):
+    with pytest.raises(ValueError, match="finite"):
+        generate_triangle(**options)

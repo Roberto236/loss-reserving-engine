@@ -41,6 +41,8 @@ def default_pattern(n_dev: int, scale: float = 2.0) -> np.ndarray:
     """
     if n_dev < 1:
         raise ValueError("n_dev must be at least 1")
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("scale must be positive and finite")
     j = np.arange(1, n_dev + 1, dtype=float)
     w = j * np.exp(-j / scale)
     return w / w.sum()
@@ -124,22 +126,22 @@ def generate_triangle(
     p = default_pattern(n) if pattern is None else np.asarray(pattern, dtype=float)
     if p.shape != (n,):
         raise ValueError(f"pattern must have length {n}, got shape {p.shape}")
-    if (p < 0).any() or p.sum() <= 0:
-        raise ValueError("pattern must be non-negative with a positive sum")
+    if not np.all(np.isfinite(p)) or (p < 0).any() or not np.isfinite(p.sum()) or p.sum() <= 0:
+        raise ValueError("pattern must be finite and non-negative with a positive finite sum")
     p = p / p.sum()
     ult = np.broadcast_to(np.asarray(ultimate, dtype=float), (n,)).copy()
-    if (ult <= 0).any():
-        raise ValueError("expected ultimates must be positive")
+    if not np.all(np.isfinite(ult)) or (ult <= 0).any():
+        raise ValueError("expected ultimates must be positive and finite")
 
     rng = np.random.default_rng(seed)
     mu = np.outer(ult, p)
     if process == "odp":
-        if phi <= 0:
-            raise ValueError("phi must be positive")
+        if not np.isfinite(phi) or phi <= 0:
+            raise ValueError("phi must be positive and finite")
         full = phi * rng.poisson(mu / phi).astype(float)
     elif process == "lognormal":
-        if sigma < 0:
-            raise ValueError("sigma must be non-negative")
+        if not np.isfinite(sigma) or sigma < 0:
+            raise ValueError("sigma must be non-negative and finite")
         z = rng.standard_normal(mu.shape)
         full = mu * np.exp(sigma * z - 0.5 * sigma**2)
     else:
