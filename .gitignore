@@ -1,0 +1,38 @@
+# Project notes (kept out of version control)
+PROJECT.txt
+
+# Byte-compiled / cached
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Environments
+.venv/
+venv/
+env/
+.env
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Type checkers / linters
+.mypy_cache/
+.ruff_cache/
